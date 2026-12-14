@@ -74,7 +74,9 @@ jobs:
           echo "number=$ISSUE_NUM" >> "$GITHUB_OUTPUT"
           TITLE=$(gh issue view "$ISSUE_NUM" --json title -q .title)
           BODY=$(gh issue view "$ISSUE_NUM" --json body -q .body)
+          LABELS=$(gh issue view "$ISSUE_NUM" --json labels -q '[.labels[].name] | join(",")')
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          echo "labels=$LABELS" >> "$GITHUB_OUTPUT"
           {
             echo "body<<EOF"
             echo "$BODY"
@@ -90,6 +92,7 @@ jobs:
           ISSUE_NUMBER: ${{ steps.issue_data.outputs.number }}
           ISSUE_TITLE: ${{ steps.issue_data.outputs.title }}
           ISSUE_BODY: ${{ steps.issue_data.outputs.body }}
+          ISSUE_LABELS: ${{ steps.issue_data.outputs.labels }}
         run: |
           git config user.name "AI Coder Agent"
           git config user.email "actions@github.com"
