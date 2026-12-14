@@ -10,36 +10,36 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="screen-start" class="screen">
-  <h1>סופר ראנר</h1>
-  <div class="avatar-preview">🏃</div>
-  <div class="high-score">השיא: <span id="high-score-display">0</span></div>
-  <button id="btn-start" class="btn">התחל משחק</button>
+<canvas id="game-canvas"></canvas>
+
+<div id="top-hud" class="hud" style="display:none">
+  <div class="hud-pill">ניקוד: <span id="hud-score">0</span></div>
+  <div class="hud-pill">מטבעות: <span id="hud-coins">0</span></div>
+  <div class="hud-pill">חיים: <span id="hud-lives">3</span></div>
+  <button id="btn-reset" class="btn-hud">איפוס</button>
 </div>
 
-<div id="screen-game" class="screen">
-  <div class="hud">
-    <div>ניקוד: <span id="hud-score">0</span></div>
-    <div>מטבעות: <span id="hud-coins">0</span></div>
-    <div>חיים: <span id="hud-lives">3</span></div>
-    <button id="btn-pause" class="btn btn-hud">השהה</button>
-  </div>
-  <canvas id="game-canvas"></canvas>
-  <div class="controls">
-    <button id="btn-left" class="ctrl-btn">◀</button>
-    <button id="btn-jump" class="ctrl-btn jump">▲</button>
-    <button id="btn-right" class="ctrl-btn">▶</button>
-  </div>
-  <div id="pause-overlay" class="pause-overlay">
-    <div>מושהה</div>
-    <button id="btn-resume" class="btn">המשך</button>
+<div id="start-overlay" class="overlay">
+  <div class="overlay-card">
+    <h1>סופר ראנר</h1>
+    <img src="https://i.ibb.co/n8kZBPMp/IMG-2377.jpg" alt="דמות שחקן" class="avatar-preview">
+    <div class="high-score">השיא: <span id="start-high-score">0</span></div>
+    <button id="btn-start" class="btn">התחל משחק</button>
   </div>
 </div>
 
-<div id="screen-end" class="screen">
-  <h2 id="end-message">ניצחון!</h2>
-  <div id="final-score">ניקוד סופי: 0</div>
-  <button id="btn-restart" class="btn">שחק שוב</button>
+<div id="gameover-overlay" class="overlay" style="display:none">
+  <div class="overlay-card">
+    <h2 id="gameover-message">ניצחון!</h2>
+    <div id="gameover-final-score">ניקוד סופי: 0</div>
+    <button id="btn-restart" class="btn">שחק שוב</button>
+  </div>
+</div>
+
+<div id="touch-controls" class="controls">
+  <button id="btn-left" class="ctrl-btn">◀</button>
+  <button id="btn-jump" class="ctrl-btn jump">▲</button>
+  <button id="btn-right" class="ctrl-btn">▶</button>
 </div>
 
 <script src="app.js" defer></script>

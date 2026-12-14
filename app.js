@@ -1,8 +1,7 @@
 const FALLBACK_DATA = {
   physics: { gravity: 1500, jumpForce: -620, moveSpeed: 260, friction: 0.85 },
-  levels: [{
-    id: 1,
-    name: "עולם 1: מישורי הדשא",
+  level: {
+    name_he: "עולם 1: מישורי הדשא",
     width: 3200,
     height: 600,
     platforms: [
@@ -34,7 +33,7 @@ const FALLBACK_DATA = {
       { x: 2300, y: 500, minX: 2100, maxX: 2600, speed: 90, w: 40, h: 40, dir: 1 }
     ],
     goal: { x: 3050, y: 420, w: 30, h: 120 }
-  }]
+  }
 };
 
 const canvas = document.getElementById("game-canvas");
@@ -55,10 +54,9 @@ const state = {
   highScore: 0,
   level: null,
   physics: null,
-  paused: false,
   player: {
     x: 100, y: 400, vx: 0, vy: 0,
-    w: 40, h: 40,
+    w: 44, h: 44,
     grounded: false,
     coyote: 0,
     facing: 1,
@@ -108,23 +106,31 @@ addBtn("btn-jump", "jump");
 
 document.getElementById("btn-start").addEventListener("click", startGame);
 document.getElementById("btn-restart").addEventListener("click", startGame);
-document.getElementById("btn-pause").addEventListener("click", togglePause);
-document.getElementById("btn-resume").addEventListener("click", togglePause);
+document.getElementById("btn-reset").addEventListener("click", resetGame);
 
-function updateScreens() {
-  ["screen-start", "screen-game", "screen-end"].forEach(id => {
-    document.getElementById(id).style.display = id === state.screen ? "block" : "none";
-  });
+function updateHUD() {
+  document.getElementById("hud-score").textContent = state.score;
+  document.getElementById("hud-coins").textContent = state.coins;
+  document.getElementById("hud-lives").textContent = state.lives;
+  document.getElementById("start-high-score").textContent = state.highScore;
+}
+
+function resetGame() {
+  resetPlayer();
+  state.score = 0;
+  state.coins = 0;
+  state.lives = 3;
+  updateHUD();
 }
 
 async function loadLevel() {
   try {
     const resp = await fetch("./data.json");
     const data = await resp.json();
-    state.level = data.levels[0];
+    state.level = data.level;
     state.physics = data.physics;
   } catch (e) {
-    state.level = FALLBACK_DATA.levels[0];
+    state.level = FALLBACK_DATA.level;
     state.physics = FALLBACK_DATA.physics;
   }
 }
@@ -132,37 +138,33 @@ async function loadLevel() {
 function resetPlayer() {
   const p = state.player;
   p.x = 100; p.y = 400; p.vx = 0; p.vy = 0;
-  p.lives = 3; p.score = 0; p.coins = 0;
-  p.dead = false; p.invulnerable = 0; p.squash = 1;
+  p.grounded = false; p.coyote = 0;
+  p.facing = 1; p.invulnerable = 0; p.squash = 1;
+  p.dead = false;
   state.cameraX = 0;
 }
 
 function startGame() {
   loadLevel().then(() => {
     resetPlayer();
+    state.score = 0; state.coins = 0; state.lives = 3;
     state.screen = "game";
-    state.paused = false;
-    document.getElementById("pause-overlay").style.display = "none";
-    updateScreens();
-    document.getElementById("high-score-display").textContent = state.highScore;
+    document.getElementById("start-overlay").style.display = "none";
+    document.getElementById("gameover-overlay").style.display = "none";
+    document.getElementById("top-hud").style.display = "flex";
+    updateHUD();
     state.last = performance.now();
-    requestAnimationFrame(loop);
   });
 }
 
-function togglePause() {
-  if (state.screen !== "game") return;
-  state.paused = !state.paused;
-  document.getElementById("pause-overlay").style.display = state.paused ? "block" : "none";
-}
-
 function endGame(win) {
-  state.screen = "end";
-  updateScreens();
-  document.getElementById("end-message").textContent = win ? "ניצחון!" : "נגמר המשחק";
-  document.getElementById("final-score").textContent = `ניקוד סופי: ${state.score}`;
+  state.screen = "gameover";
+  document.getElementById("gameover-overlay").style.display = "flex";
+  document.getElementById("top-hud").style.display = "none";
+  document.getElementById("gameover-message").textContent = win ? "ניצחון!" : "נגמר המשחק";
+  document.getElementById("gameover-final-score").textContent = `ניקוד סופי: ${state.score}`;
   if (state.score > state.highScore) state.highScore = state.score;
-  document.getElementById("high-score-display").textContent = state.highScore;
+  updateHUD();
 }
 
 function loseLife() {
@@ -172,6 +174,7 @@ function loseLife() {
   p.invulnerable = 1.5;
   p.vy = -400;
   p.vx = p.facing * -200;
+  updateHUD();
   if (state.lives <= 0) {
     p.dead = true;
     endGame(false);
@@ -209,8 +212,7 @@ function spawnParticles(x, y, color) {
   }
 }
 
-let dt = 0;
-function update() {
+function update(dt) {
   const ph = state.physics;
   const p = state.player;
   const level = state.level;
@@ -259,6 +261,7 @@ function update() {
           plat.hit = true;
           state.score += 50;
           spawnParticles(plat.x + 20, plat.y - 10, "#ffd700");
+          updateHUD();
         }
       }
     }
@@ -274,6 +277,7 @@ function update() {
       state.coins++;
       state.score += 10;
       spawnParticles(c.x, c.y, "#ffd700");
+      updateHUD();
     }
   }
 
@@ -291,6 +295,7 @@ function update() {
         state.score += 100;
         p.squash = 0.7;
         spawnParticles(e.x + 20, e.y + 20, "#ff0000");
+        updateHUD();
       } else if (p.invulnerable <= 0) {
         loseLife();
       }
@@ -316,16 +321,69 @@ function update() {
   }
 }
 
+function drawPlayer(p) {
+  if (p.dead) return;
+  const cx = p.x + p.w / 2;
+  const cy = p.y + p.h / 2;
+  const sy = p.squash;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(1, sy);
+  ctx.translate(-cx, -cy);
+
+  ctx.fillStyle = "#fff";
+  roundRect(ctx, p.x, p.y, p.w, p.h, 10);
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#ffd700";
+  roundRect(ctx, p.x, p.y, p.w, p.h, 10);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.beginPath();
+  roundRect(ctx, p.x + 6, p.y + 6, p.w - 12, p.h - 12, 8);
+  ctx.clip();
+  if (state.images.player && state.images.player.complete) {
+    ctx.drawImage(state.images.player, p.x + 6, p.y + 6, p.w - 12, p.h - 12);
+  } else {
+    ctx.fillStyle = "#3b82f6";
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(p.x + 8, p.y + 10, p.w - 16, p.h - 10);
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(p.x + 4, p.y + 14, 10, 10);
+    ctx.fillRect(p.x + p.w - 14, p.y + 14, 10, 10);
+  }
+  ctx.restore();
+
+  ctx.restore();
+}
+
 function draw() {
   const p = state.player;
   const level = state.level;
-  if (!level) return;
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#87CEEB";
+  ctx.fillStyle = "#38bdf8";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  ctx.beginPath();
+  ctx.arc(canvas.width - 80, 80, 40, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.fillStyle = "#228B22";
-  ctx.fillRect(0, canvas.height - 100, canvas.width, 100);
+  ctx.fillRect(0, canvas.height - 120, canvas.width, 120);
+  ctx.fillStyle = "#8B4513";
+  ctx.fillRect(0, canvas.height - 120, canvas.width, 20);
+
+  if (!level) {
+    drawPlayer({ x: 100, y: canvas.height - 160, w: 44, h: 44, squash: 1, dead: false });
+    return;
+  }
 
   ctx.save();
   ctx.translate(-state.cameraX, 0);
@@ -335,7 +393,7 @@ function draw() {
       ctx.fillStyle = "#8B4513";
       ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
       ctx.fillStyle = "#228B22";
-      ctx.fillRect(plat.x, plat.y, plat.w, 10);
+      ctx.fillRect(plat.x, plat.y, plat.w, 12);
     } else if (plat.type === "brick") {
       ctx.fillStyle = "#a0522d";
       ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
@@ -356,9 +414,10 @@ function draw() {
 
   for (let c of level.coins) {
     if (c.collected) continue;
+    const pulse = 1 + Math.sin(Date.now() / 200) * 0.2;
     ctx.fillStyle = "#ffd700";
     ctx.beginPath();
-    ctx.arc(c.x + 10, c.y + 10, 9, 0, Math.PI * 2);
+    ctx.arc(c.x + 10, c.y + 10, 9 * pulse, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#b8860b";
     ctx.lineWidth = 2;
@@ -367,7 +426,7 @@ function draw() {
 
   for (let e of level.enemies) {
     if (e.dead) continue;
-    ctx.fillStyle = "#ff0000";
+    ctx.fillStyle = "#c2255c";
     ctx.beginPath();
     ctx.arc(e.x + e.w / 2, e.y + e.h / 2, e.w / 2, 0, Math.PI * 2);
     ctx.fill();
@@ -380,49 +439,13 @@ function draw() {
   }
 
   const g = level.goal;
-  ctx.fillStyle = "#ff0000";
+  ctx.fillStyle = "#ef4444";
   ctx.fillRect(g.x, g.y, g.w, 10);
   ctx.fillRect(g.x + g.w / 2 - 2, g.y, 4, g.h);
-  ctx.fillStyle = "#ffd700";
+  ctx.fillStyle = "#fbbf24";
   ctx.fillRect(g.x, g.y + g.h - 10, g.w, 10);
 
-  if (!p.dead && (p.invulnerable <= 0 || Math.floor(Date.now() / 100) % 2 === 0)) {
-    const cx = p.x + p.w / 2;
-    const cy = p.y + p.h / 2;
-    const sy = p.squash;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(1, sy);
-    ctx.translate(-cx, -cy);
-
-    ctx.fillStyle = "#fff";
-    roundRect(ctx, p.x, p.y, p.w, p.h, 8);
-    ctx.fill();
-
-    ctx.save();
-    ctx.beginPath();
-    roundRect(ctx, p.x + 4, p.y + 4, p.w - 8, p.h - 8, 6);
-    ctx.clip();
-    if (state.images.player && state.images.player.complete) {
-      ctx.drawImage(state.images.player, p.x + 4, p.y + 4, p.w - 8, p.h - 8);
-    } else {
-      ctx.fillStyle = "#ff6b6b";
-      ctx.beginPath();
-      ctx.arc(cx, cy - 6, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#4ecdc4";
-      ctx.fillRect(p.x + 8, p.y + 14, p.w - 16, p.h - 14);
-    }
-    ctx.restore();
-
-    ctx.restore();
-
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#ffd700";
-    roundRect(ctx, p.x, p.y, p.w, p.h, 8);
-    ctx.stroke();
-  }
+  drawPlayer(p);
 
   for (let pt of state.particles) {
     ctx.fillStyle = pt.color;
@@ -435,9 +458,12 @@ function draw() {
 }
 
 function loop(now) {
-  dt = Math.min((now - state.last) / 1000, 0.05);
+  const dt = Math.min((now - state.last) / 1000, 0.05);
   state.last = now;
-  if (state.screen === "game" && !state.paused) update();
-  if (state.screen === "game") draw();
+  if (state.screen === "game") update(dt);
+  draw();
   requestAnimationFrame(loop);
 }
+
+state.last = performance.now();
+requestAnimationFrame(loop);
