@@ -57,13 +57,40 @@ document.addEventListener("DOMContentLoaded", () => {
     score: 0,
     coins: 0,
     lives: 3,
+    timeLeft: 180,
+    timerTick: 0,
+    combo: 0,
+    comboTimer: 0,
     level: null,
-    physics: { gravity: 1550, jumpForce: -640, moveSpeed: 270, friction: 0.85 },
-    player: { x: 100, y: 400, vx: 0, vy: 0, w: 46, h: 46, grounded: false, coyote: 0, facing: 1, invulnerable: 0, squash: 1, dead: false },
+    physics: {
+      gravityUp: 1250,
+      gravityDown: 1950,
+      accelGround: 1400,
+      accelAir: 950,
+      decel: 1600,
+      turnaround: 2400,
+      maxSpeed: 280,
+      jumpForce: -620,
+      jumpCut: 0.55,
+      jumpCutThreshold: -220,
+      coyoteTime: 0.12,
+      jumpBufferTime: 0.12,
+      stompBounce: -420,
+      stompBounceJump: -560,
+      knockbackVx: 200,
+      knockbackVy: -350
+    },
+    player: {
+      x: 100, y: 400, vx: 0, vy: 0, w: 46, h: 46,
+      grounded: false, coyote: 0, jumpBuffer: 0,
+      facing: 1, invulnerable: 0, squash: 1, dead: false,
+      prevY: 400, wasJumpHeld: false, jumpLocked: false
+    },
     cameraX: 0,
     input: { left: false, right: false, jump: false },
     images: { player: null },
     particles: [],
+    floatingTexts: [],
     last: 0,
     titleTime: 0
   };
@@ -128,14 +155,17 @@ document.addEventListener("DOMContentLoaded", () => {
   function resetGame() {
     const p = state.player;
     p.x = 100; p.y = 400; p.vx = 0; p.vy = 0;
-    p.grounded = false; p.coyote = 0; p.facing = 1;
-    p.invulnerable = 0; p.squash = 1; p.dead = false;
+    p.grounded = false; p.coyote = 0; p.jumpBuffer = 0;
+    p.facing = 1; p.invulnerable = 0; p.squash = 1; p.dead = false;
+    p.prevY = 400; p.wasJumpHeld = false; p.jumpLocked = false;
     state.score = 0; state.coins = 0; state.lives = 3;
+    state.timeLeft = 180; state.timerTick = 0;
+    state.combo = 0; state.comboTimer = 0;
     state.cameraX = 0;
     if (state.level) {
       state.level.coins.forEach(c => c.collected = false);
-      state.level.enemies.forEach(e => e.dead = false);
-      state.level.platforms.forEach(pl => pl.hit = false);
+      state.level.enemies.forEach(e => { e.dead = false; });
+      state.level.platforms.forEach(pl => { pl.hit = false; pl.bump = 0; });
     }
     updateHUD();
   }
@@ -144,28 +174,11 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("hud-score").textContent = state.score;
     document.getElementById("hud-coins").textContent = state.coins;
     document.getElementById("hud-lives").textContent = state.lives;
+    document.getElementById("hud-timer").textContent = Math.ceil(state.timeLeft);
   }
 
-  function loseLife() {
-    const p = state.player;
-    if (p.invulnerable > 0) return;
-    state.lives--;
-    p.invulnerable = 1.5;
-    p.vy = -400;
-    p.vx = p.facing * -200;
-    updateHUD();
-    if (state.lives <= 0) {
-      p.dead = true;
-      state.mode = "gameover";
-      document.getElementById("gameover-overlay").style.display = "flex";
-      document.getElementById("end-message").textContent = "נגמר המשחק";
-      document.getElementById("final-score").textContent = `ניקוד סופי: ${state.score}`;
-    }
-  }
-
-  function rectIntersect(r1, r2) {
-    return r1.x < r2.x + r2.w && r1.x + r1.w > r2.x &&
-           r1.y < r2.y + r2.h && r1.y + r1.h > r2.y;
+  function addFloatingText(x, y, text, color = "#fff") {
+    state.floatingTexts.push({ x, y, vy: -70, life: 1.0, text, color });
   }
 
   function spawnParticles(x, y, color) {
@@ -178,6 +191,84 @@ document.addEventListener("DOMContentLoaded", () => {
         color
       });
     }
+  }
+
+  function loseLife(cause = "פגיעה", ignoreInvuln = false) {
+    const p = state.player;
+    if (!ignoreInvuln && p.invulnerable > 0) return;
+    state.lives--;
+    p.invulnerable = 1.8;
+    p.vy = state.physics.knockbackVy;
+    p.vx = p.facing * -state.physics.knockbackVx;
+    p.squash = 0.6;
+    updateHUD();
+    if (state.lives <= 0) {
+      p.dead = true;
+      state.mode = "gameover";
+      const overlay = document.getElementById("gameover-overlay");
+      overlay.style.display = "flex";
+      document.getElementById("end-message").textContent = cause === "זמן" ? "נגמר הזמן!" : "נגמרו החיים!";
+      document.getElementById("final-score").textContent = `ניקוד סופי: ${state.score} | מטבעות: ${state.coins}`;
+      const high = localStorage.getItem("ashio_highscore") || 0;
+      document.getElementById("high-score").textContent = `שיא: ${high}`;
+      if (state.score > high) localStorage.setItem("ashio_highscore", state.score);
+    } else {
+      respawnPlayer();
+    }
+  }
+
+  function respawnPlayer() {
+    const p = state.player;
+    p.x = 100; p.y = 400; p.vx = 0; p.vy = 0;
+    p.grounded = false; p.coyote = 0; p.jumpBuffer = 0;
+    p.invulnerable = 1.5; p.squash = 1; p.dead = false;
+    p.wasJumpHeld = false; p.jumpLocked = false;
+    state.timeLeft = 180; state.timerTick = 0;
+    state.combo = 0;
+    updateHUD();
+  }
+
+  function showVictory() {
+    const p = state.player;
+    p.dead = true;
+    state.mode = "gameover";
+    const bonus = Math.floor(state.timeLeft * 10);
+    state.score += bonus;
+    const overlay = document.getElementById("gameover-overlay");
+    overlay.style.display = "flex";
+    document.getElementById("end-message").textContent = "ניצחון!";
+    document.getElementById("final-score").textContent = `ניקוד סופי: ${state.score} | בונוס זמן: ${bonus}`;
+    const high = localStorage.getItem("ashio_highscore") || 0;
+    document.getElementById("high-score").textContent = `שיא: ${high}`;
+    if (state.score > high) localStorage.setItem("ashio_highscore", state.score);
+  }
+
+  function rectIntersect(r1, r2) {
+    return r1.x < r2.x + r2.w && r1.x + r1.w > r2.x &&
+           r1.y < r2.y + r2.h && r1.y + r1.h > r2.y;
+  }
+
+  function hitBlock(plat) {
+    if (plat.hit) return;
+    plat.hit = true;
+    plat.bump = -14;
+    if (plat.type === "question") {
+      state.score += 50;
+      state.coins++;
+      addFloatingText(plat.x + 20, plat.y - 10, "+50", "#ffd700");
+      spawnParticles(plat.x + 20, plat.y - 10, "#ffd700");
+    } else if (plat.type === "brick") {
+      for (let e of state.level.enemies) {
+        if (e.dead) continue;
+        if (e.x + e.w > plat.x && e.x < plat.x + plat.w && e.y + e.h >= plat.y - 2 && e.y + e.h <= plat.y + 10) {
+          e.dead = true;
+          state.score += 100;
+          addFloatingText(e.x, e.y, "+100", "#fff");
+          spawnParticles(e.x + e.w / 2, e.y + e.h / 2, "#ff0000");
+        }
+      }
+    }
+    updateHUD();
   }
 
   function drawHill(x, y, w, h, color) {
@@ -236,18 +327,19 @@ document.addEventListener("DOMContentLoaded", () => {
     ctx.strokeRect(x, y, w, h);
   }
 
-  function drawQuestionBlock(x, y, w, h, hit) {
+  function drawQuestionBlock(x, y, w, h, hit, bump) {
+    const drawY = y + (bump || 0);
     ctx.fillStyle = hit ? "#8b4513" : "#ffd700";
-    ctx.fillRect(x, y, w, h);
+    ctx.fillRect(x, drawY, w, h);
     ctx.strokeStyle = "#000";
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, w, h);
+    ctx.strokeRect(x, drawY, w, h);
     if (!hit) {
       ctx.fillStyle = "#000";
       ctx.font = "bold 20px Rubik";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("?", x + w / 2, y + h / 2 + 4);
+      ctx.fillText("?", x + w / 2, drawY + h / 2 + 4);
       ctx.textAlign = "left";
       ctx.textBaseline = "alphabetic";
     }
@@ -299,25 +391,67 @@ document.addEventListener("DOMContentLoaded", () => {
     const level = state.level;
     if (!level) return;
 
-    if (state.input.left) { p.vx -= ph.moveSpeed * dt; p.facing = -1; }
-    if (state.input.right) { p.vx += ph.moveSpeed * dt; p.facing = 1; }
-    p.vx *= ph.friction;
-    if (Math.abs(p.vx) < 0.5) p.vx = 0;
+    state.timerTick += dt;
+    if (state.timerTick >= 1) {
+      state.timerTick = 0;
+      state.timeLeft--;
+      updateHUD();
+      if (state.timeLeft <= 0) {
+        loseLife("זמן");
+        return;
+      }
+    }
 
-    if (p.grounded) p.coyote = 0.1;
+    if (state.combo > 0) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) state.combo = 0;
+    }
+
+    const jumpPressed = state.input.jump && !p.wasJumpHeld;
+    p.wasJumpHeld = state.input.jump;
+    if (jumpPressed) p.jumpBuffer = ph.jumpBufferTime;
+
+    const accel = p.grounded ? ph.accelGround : ph.accelAir;
+    if (state.input.left) {
+      p.facing = -1;
+      if (p.vx > 0) p.vx -= ph.turnaround * dt;
+      else p.vx -= accel * dt;
+    } else if (state.input.right) {
+      p.facing = 1;
+      if (p.vx < 0) p.vx += ph.turnaround * dt;
+      else p.vx += accel * dt;
+    } else {
+      const friction = p.grounded ? ph.decel : ph.accelAir * 0.4;
+      if (p.vx > 0) p.vx = Math.max(0, p.vx - friction * dt);
+      else if (p.vx < 0) p.vx = Math.min(0, p.vx + friction * dt);
+    }
+    if (p.vx > ph.maxSpeed) p.vx = ph.maxSpeed;
+    if (p.vx < -ph.maxSpeed) p.vx = -ph.maxSpeed;
+
+    if (p.grounded) p.coyote = ph.coyoteTime;
     else p.coyote = Math.max(0, p.coyote - dt);
+    if (p.jumpBuffer > 0) p.jumpBuffer -= dt;
 
-    if (state.input.jump && (p.grounded || p.coyote > 0)) {
+    if (p.vy < 0 && !state.input.jump && p.vy < ph.jumpCutThreshold) {
+      p.vy *= ph.jumpCut;
+    }
+
+    const gravity = p.vy < 0 ? ph.gravityUp : ph.gravityDown;
+    p.vy += gravity * dt;
+    if (p.vy > 1200) p.vy = 1200;
+
+    const canJump = p.grounded || p.coyote > 0 || p.jumpBuffer > 0;
+    if (canJump && state.input.jump && !p.jumpLocked) {
       p.vy = ph.jumpForce;
       p.grounded = false;
       p.coyote = 0;
+      p.jumpBuffer = 0;
       p.squash = 0.6;
+      p.jumpLocked = true;
     }
-    if (!state.input.jump && p.vy < 0) p.vy *= 0.5;
+    if (!state.input.jump) p.jumpLocked = false;
 
-    p.vy += ph.gravity * dt;
-    if (p.vy > 1000) p.vy = 1000;
-
+    p.prevY = p.y;
     p.x += p.vx * dt;
     p.grounded = false;
     for (let plat of level.platforms) {
@@ -336,13 +470,21 @@ document.addEventListener("DOMContentLoaded", () => {
           p.grounded = true;
           if (p.squash < 1) p.squash = 1.2;
         } else if (p.vy < 0) {
-          p.y = plat.y + plat.h;
-          p.vy = 0;
-          if (plat.type === "question" && !plat.hit) {
-            plat.hit = true;
-            state.score += 50;
-            spawnParticles(plat.x + 20, plat.y - 10, "#ffd700");
-            updateHUD();
+          const overlapX = Math.min(p.x + p.w, plat.x + plat.w) - Math.max(p.x, plat.x);
+          if (overlapX < 6) {
+            const cx = plat.x + plat.w / 2;
+            const px = p.x + p.w / 2;
+            if (px < cx) p.x = plat.x - p.w - 0.5;
+            else p.x = plat.x + plat.w + 0.5;
+            p.y = plat.y + plat.h + 0.5;
+            p.vx *= 0.4;
+            p.vy = 0;
+          } else {
+            p.y = plat.y + plat.h;
+            p.vy = 0;
+            if ((plat.type === "question" || plat.type === "brick") && !plat.hit) {
+              hitBlock(plat);
+            }
           }
         }
       }
@@ -350,13 +492,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (p.x < 0) p.x = 0;
     if (p.x + p.w > level.width) p.x = level.width - p.w;
-    if (p.y > level.height + 200) loseLife();
+    if (p.y > level.height + 60) { loseLife("פיט", true); return; }
 
     for (let c of level.coins) {
       if (!c.collected && rectIntersect(p, { x: c.x, y: c.y, w: 24, h: 24 })) {
         c.collected = true;
         state.coins++;
         state.score += 10;
+        addFloatingText(c.x, c.y, "+10", "#ffd700");
         spawnParticles(c.x + 12, c.y + 12, "#ffd700");
         updateHUD();
       }
@@ -368,18 +511,30 @@ document.addEventListener("DOMContentLoaded", () => {
       if (e.x > e.maxX) { e.x = e.maxX; e.dir = -1; }
       if (e.x < e.minX) { e.x = e.minX; e.dir = 1; }
 
-      if (rectIntersect(p, e)) {
-        const footY = p.y + p.h - p.vy * dt;
-        if (p.vy > 0 && footY <= e.y + 12) {
-          e.dead = true;
-          p.vy = ph.jumpForce * 0.6;
-          state.score += 100;
-          p.squash = 0.7;
-          spawnParticles(e.x + e.w / 2, e.y + e.h / 2, "#ff0000");
-          updateHUD();
-        } else if (p.invulnerable <= 0) {
-          loseLife();
+      const playerBottomPrev = p.prevY + p.h;
+      const enemyMid = e.y + e.h / 2;
+      const isStomp = p.vy > 0 && playerBottomPrev <= enemyMid + 4 && rectIntersect(p, e);
+
+      if (isStomp) {
+        e.dead = true;
+        state.combo++;
+        state.comboTimer = 1.0;
+        let points = 100;
+        for (let i = 1; i < state.combo; i++) points *= 2;
+        if (points >= 800) {
+          state.lives = Math.min(5, state.lives + 1);
+          addFloatingText(e.x, e.y, "1UP!", "#0f0");
+        } else {
+          addFloatingText(e.x, e.y, "+" + points, "#fff");
         }
+        state.score += points;
+        p.vy = state.input.jump ? ph.stompBounceJump : ph.stompBounce;
+        p.squash = 0.7;
+        spawnParticles(e.x + e.w / 2, e.y + e.h / 2, "#ff0000");
+        updateHUD();
+      } else if (rectIntersect(p, e) && p.invulnerable <= 0) {
+        loseLife();
+        return;
       }
     }
 
@@ -387,10 +542,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const g = level.goal;
     if (rectIntersect(p, g)) {
-      state.mode = "gameover";
-      document.getElementById("gameover-overlay").style.display = "flex";
-      document.getElementById("end-message").textContent = "ניצחון!";
-      document.getElementById("final-score").textContent = `ניקוד סופי: ${state.score}`;
+      showVictory();
+      return;
     }
 
     state.cameraX += (p.x - canvas.width * 0.35 - state.cameraX) * 0.1;
@@ -406,6 +559,13 @@ document.addEventListener("DOMContentLoaded", () => {
       pt.vy += 400 * dt;
       pt.life -= dt;
       if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) state.floatingTexts.splice(i, 1);
     }
   }
 
@@ -437,32 +597,38 @@ document.addEventListener("DOMContentLoaded", () => {
       for (let plat of level.platforms) {
         const px = plat.x - state.cameraX;
         if (px + plat.w < -50 || px > canvas.width + 50) continue;
+        const bump = plat.bump || 0;
         if (plat.type === "ground") {
           ctx.fillStyle = "#8b4513";
-          ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+          ctx.fillRect(plat.x, plat.y + bump, plat.w, plat.h);
           ctx.fillStyle = "#228b22";
-          ctx.fillRect(plat.x, plat.y, plat.w, 12);
+          ctx.fillRect(plat.x, plat.y + bump, plat.w, 12);
           ctx.strokeStyle = "#5d2e1a";
           ctx.lineWidth = 2;
-          ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+          ctx.strokeRect(plat.x, plat.y + bump, plat.w, plat.h);
         } else if (plat.type === "brick") {
           ctx.fillStyle = "#a0522d";
-          ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+          ctx.fillRect(plat.x, plat.y + bump, plat.w, plat.h);
           ctx.strokeStyle = "#5d2e1a";
           ctx.lineWidth = 2;
-          ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+          ctx.strokeRect(plat.x, plat.y + bump, plat.w, plat.h);
           ctx.strokeStyle = "#8b4513";
           ctx.lineWidth = 1;
           for (let i = 0; i < plat.w; i += 20) {
             ctx.beginPath();
-            ctx.moveTo(plat.x + i, plat.y);
-            ctx.lineTo(plat.x + i, plat.y + plat.h);
+            ctx.moveTo(plat.x + i, plat.y + bump);
+            ctx.lineTo(plat.x + i, plat.y + bump + plat.h);
             ctx.stroke();
           }
         } else if (plat.type === "question") {
-          drawQuestionBlock(plat.x, plat.y, plat.w, plat.h, plat.hit);
+          drawQuestionBlock(plat.x, plat.y, plat.w, plat.h, plat.hit, bump);
         } else if (plat.type === "pipe") {
           drawPipe(plat.x, plat.y, plat.w, plat.h);
+        }
+
+        if (bump !== 0) {
+          plat.bump += 400 * dt;
+          if (plat.bump >= 0) plat.bump = 0;
         }
       }
 
@@ -505,6 +671,16 @@ document.addEventListener("DOMContentLoaded", () => {
         ctx.fillStyle = pt.color;
         ctx.globalAlpha = Math.max(0, pt.life);
         ctx.fillRect(pt.x, pt.y, 4, 4);
+        ctx.globalAlpha = 1;
+      }
+
+      for (let ft of state.floatingTexts) {
+        ctx.fillStyle = ft.color;
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.font = "bold 16px Rubik";
+        ctx.textAlign = "center";
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.textAlign = "left";
         ctx.globalAlpha = 1;
       }
 
