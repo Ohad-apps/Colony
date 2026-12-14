@@ -2,50 +2,49 @@
 <html dir="rtl" lang="he">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-title>אשיו - משחק פלטפורמה</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#4ec0ca">
+<title>אשש בירד</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="game-canvas"></canvas>
+<canvas id="game-canvas" aria-label="משחק אשש בירד"></canvas>
 
-<div id="top-hud">
-  <div class="hud-item">❤️ <span id="hud-lives">x3</span></div>
-  <div class="hud-item">🪙 <span id="hud-coins">00</span></div>
-  <div class="hud-item score">🏆 <span id="hud-score">000000</span></div>
-  <div class="hud-item">⏱️ <span id="hud-timer">180</span></div>
-  <button id="btn-mute" class="hud-btn">🔊</button>
-  <button id="btn-hud-restart" class="hud-btn">🔄</button>
+<div id="hud-bar">
+  <div class="hud-chip"><span class="hud-label">ניקוד</span><span id="hud-score">0</span></div>
+  <div class="hud-chip"><span class="hud-label">שיא</span><span id="hud-best">0</span></div>
+  <button id="btn-sound" class="hud-btn" type="button" data-action="sound"
+          aria-label="השתקת צורק" aria-pressed="false">🔊</button>
 </div>
 
 <div id="start-overlay" class="overlay">
   <div class="pixel-card">
-    <h1 class="title">אשיו</h1>
-    <img id="avatar-preview" src="https://i.ibb.co/n8kZBPMp/IMG-2377.jpg" alt="אבטר שחקן" class="avatar" crossorigin="anonymous">
-    <button id="btn-start" class="btn">שלוש ארבע ו-</button>
+    <h1 class="title">אשש בירד</h1>
+    <p class="subtitle">תמונה על כנף. עוף בין הצינורות. אל תיפול!</p>
+    <div class="avatar-frame">
+      <img id="avatar-preview" class="avatar" alt="תמונת השחקן"
+           src="https://i.ibb.co/n8kZBPMp/IMG-2377.jpg" crossorigin="anonymous">
+    </div>
+    <button id="btn-start" class="btn" type="button" data-action="start">שלוש ארבע ו-</button>
+    <p class="hint">הקש או החלק על המסך כדי לעפות</p>
   </div>
 </div>
 
-<div id="gameover-overlay" class="overlay hidden">
+<div id="gameover-overlay" class="overlay">
   <div class="pixel-card">
-    <h2 id="end-message">ניצחון!</h2>
-    <div id="final-score">ניקוד סופי: 0</div>
-    <div id="high-score">שיא: 0</div>
-    <button id="btn-restart" class="btn">שחק שוב</button>
-  </div>
-</div>
-
-<div id="touch-controls">
-  <div class="action-side">
-    <button id="btn-sprint" class="act-btn sprint">⚡</button>
-    <button id="btn-jump" class="act-btn jump">A</button>
-  </div>
-  <div class="dpad-side">
-    <button id="btn-left" class="dpad-btn">◀</button>
-    <button id="btn-right" class="dpad-btn">▶</button>
+    <h2 class="gameover-title">נפסלת!</h2>
+    <div class="medal-wrap">
+      <div id="medal" class="medal none">
+        <span id="medal-icon" class="medal-icon">★</span>
+        <span id="medal-name" class="medal-name">אימון</span>
+      </div>
+    </div>
+    <div class="stat-row"><span class="stat-label">ניקוד</span><span id="final-score" class="stat-value">0</span></div>
+    <div class="stat-row"><span class="stat-label">שיא</span><span id="high-score" class="stat-value">0</span></div>
+    <button id="btn-restart" class="btn" type="button" data-action="restart">שחק שוב</button>
   </div>
 </div>
 
