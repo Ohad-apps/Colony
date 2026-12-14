@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>אשיו - משחק פלטפורמה</title>
+title>אשיו - משחק פלטפורמה</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;800;900&display=swap" rel="stylesheet">
@@ -12,17 +12,19 @@
 <body>
 <canvas id="game-canvas"></canvas>
 
-<div id="hud" class="hud">
-  <div>ניקוד: <span id="hud-score">0</span></div>
-  <div>מטבעות: <span id="hud-coins">0</span></div>
-  <div>חיים: <span id="hud-lives">3</span></div>
-  <div>זמן: <span id="hud-timer">180</span></div>
+<div id="top-hud">
+  <div class="hud-item">❤️ <span id="hud-lives">x3</span></div>
+  <div class="hud-item">🪙 <span id="hud-coins">00</span></div>
+  <div class="hud-item score">🏆 <span id="hud-score">000000</span></div>
+  <div class="hud-item">⏱️ <span id="hud-timer">180</span></div>
+  <button id="btn-mute" class="hud-btn">🔊</button>
+  <button id="btn-hud-restart" class="hud-btn">🔄</button>
 </div>
 
 <div id="start-overlay" class="overlay">
   <div class="pixel-card">
     <h1 class="title">אשיו</h1>
-    <img id="avatar-preview" src="https://i.ibb.co/n8kZBPMp/IMG-2377.jpg" alt="אבטר שחקן" class="avatar">
+    <img id="avatar-preview" src="https://i.ibb.co/n8kZBPMp/IMG-2377.jpg" alt="אבטר שחקן" class="avatar" crossorigin="anonymous">
     <button id="btn-start" class="btn">שלוש ארבע ו-</button>
   </div>
 </div>
@@ -36,10 +38,15 @@
   </div>
 </div>
 
-<div class="controls">
-  <button id="btn-left" class="ctrl-btn">◀</button>
-  <button id="btn-jump" class="ctrl-btn jump">▲</button>
-  <button id="btn-right" class="ctrl-btn">▶</button>
+<div id="touch-controls">
+  <div class="action-side">
+    <button id="btn-sprint" class="act-btn sprint">⚡</button>
+    <button id="btn-jump" class="act-btn jump">A</button>
+  </div>
+  <div class="dpad-side">
+    <button id="btn-left" class="dpad-btn">◀</button>
+    <button id="btn-right" class="dpad-btn">▶</button>
+  </div>
 </div>
 
 <script src="app.js" defer></script>
