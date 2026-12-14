@@ -126,14 +126,13 @@ jobs:
       - name: Setup Pages
         if: steps.run_agent.outputs.changed == 'true' || github.event_name == 'push'
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Stage site files
         if: steps.run_agent.outputs.changed == 'true' || github.event_name == 'push'
         run: |
           mkdir -p _site
-          cp index.html style.css app.js _site/ 2>/dev/null || true
+          cp index.html style.css app.js data.json _site/ 2>/dev/null || true
+          ls -la _site
 
       - name: Upload artifact
         if: steps.run_agent.outputs.changed == 'true' || github.event_name == 'push'
