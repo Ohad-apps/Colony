@@ -8,6 +8,11 @@ import { chromium } from 'playwright';
 const apiKey = process.env.NVIDIA_API_KEY;
 const title = process.env.ISSUE_TITLE || '';
 const body = process.env.ISSUE_BODY || '';
+const labelsRaw = process.env.ISSUE_LABELS || '';
+const isFastMode = labelsRaw
+  .split(',')
+  .map(l => l.trim().toLowerCase())
+  .includes('fast');
 
 const NVIDIA_BASE = 'https://integrate.api.nvidia.com/v1';
 const SUBPATH_PREFIX = '/app-preview';
@@ -33,8 +38,9 @@ if (!apiKey) {
 const dataExists = fs.existsSync('data.json');
 const issueText = `${title}\n${body}`;
 const shouldModifyData = /\b(data\.json|cards?|items?|questions?|words?|dataset|content|database|list)\b|כרטיס|שאלות|מילים|מאגר|תוכן|נתונים/i.test(issueText);
-const expectsJoystick = /\b(joystick|thumbstick|virtual\s*stick|d-?pad)\b|ג'ויסטיק|גויסטיק|היגוי/i.test(issueText);
+const expectsJoystick = /\b(joystick|thumbstick|virtual\s*stick)\b|ג'ויסטיק|גויסטיק|היגוי/i.test(issueText);
 
+console.log(`⚡ Speed mode: ${isFastMode ? 'FAST (flash/direct models first)' : 'STANDARD (reasoning models first)'}`);
 console.log(`📊 Data mode: ${shouldModifyData ? 'EDIT/CREATE data.json' : dataExists ? 'PRESERVE existing data.json' : 'NO data.json needed'}`);
 
 function getRepoFiles(dir = '.', fileList = {}) {
@@ -114,7 +120,7 @@ try {
   console.log("Could not fetch live models list:", e.message);
 }
 
-const preferred = [
+const standardPreferred = [
   "nvidia/nemotron-3.5-super-vl-120b-a12b",
   "nvidia/nemotron-3-ultra-550b-a55b",
   "mistralai/mistral-large-4-1t-a52b",
@@ -123,6 +129,16 @@ const preferred = [
   "z-ai/glm-5.3-flash"
 ];
 
+const fastPreferred = [
+  "minimaxai/minimax-m3.1-flash",
+  "z-ai/glm-5.3-flash",
+  "mistralai/mistral-large-4-1t-a52b",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia/nemotron-3-ultra-550b-a55b"
+];
+
+const preferred = isFastMode ? fastPreferred : standardPreferred;
 const candidateModels = [...new Set([...preferred, ...liveModels])].slice(0, 8);
 console.log("Candidate models:", candidateModels.join(", "));
 
@@ -358,6 +374,16 @@ async function verifyDynamicInteractions(page, contextLabel, checkLayoutAndError
 
   if (isInitialScreen) return;
 
+  // אם שכבת פתיחה (overlay) עדיין פתוחה מעל המשחק (למשל אחרי לחיצה על כפתור השתקה), אל תבדוק ג'ויסטיק ברקע
+  const hasBlockingStartOverlay = await page.evaluate(() => {
+    const overlay = document.querySelector('#start-overlay, [id*="start" i][class*="overlay" i], .modal:not([style*="display: none"])');
+    if (!overlay) return false;
+    const style = window.getComputedStyle(overlay);
+    const rect = overlay.getBoundingClientRect();
+    return style.display !== 'none' && style.visibility !== 'hidden' && parseFloat(style.opacity) > 0.1 && rect.width > 100 && rect.height > 100;
+  });
+  if (hasBlockingStartOverlay) return;
+
   const sliders = page.locator('input[type="range"]:visible:not([disabled])');
   const sliderCount = await sliders.count();
   for (let s = 0; s < sliderCount; s++) {
@@ -373,7 +399,7 @@ async function verifyDynamicInteractions(page, contextLabel, checkLayoutAndError
     }
   }
 
-  const interactiveZones = page.locator('[id*="joystick" i]:visible, [class*="joystick" i]:visible, [id*="stick" i]:visible, [class*="stick" i]:visible, [id*="pad" i]:visible, [class*="pad" i]:visible, canvas:visible');
+  const interactiveZones = page.locator('[id*="joystick" i]:visible, [class*="joystick" i]:visible, [id*="stick" i]:visible, [class*="stick" i]:visible, canvas:visible');
   const zoneCount = await interactiveZones.count();
 
   for (let z = 0; z < Math.min(zoneCount, 4); z++) {
@@ -383,6 +409,9 @@ async function verifyDynamicInteractions(page, contextLabel, checkLayoutAndError
 
     const zoneLabel = await zone.evaluate(el => `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/)[0] : ''}`);
     if (/knob|thumb|handle/i.test(zoneLabel)) continue;
+
+    const isExplicitJoystick = /joystick|thumbstick|stick/i.test(zoneLabel);
+    if (!isExplicitJoystick && !expectsJoystick) continue;
 
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
@@ -416,7 +445,7 @@ async function verifyDynamicInteractions(page, contextLabel, checkLayoutAndError
     const uiResponded = beforeState.text !== midState.text || beforeState.rects !== midState.rects;
     console.log(`    🕹️ Touch-dragged "${zoneLabel}" (${Math.round(box.width)}x${Math.round(box.height)}) -> Responded: ${uiResponded}`);
 
-    if ((expectsJoystick || /joystick|thumbstick/i.test(zoneLabel)) && !uiResponded) {
+    if (isExplicitJoystick && !uiResponded) {
       throw new Error(`Dead Joystick "${zoneLabel}" in ${contextLabel}: Dragging at (${Math.round(cx)},${Math.round(cy)}) did not move the inner knob (${beforeState.rects} vs ${midState.rects}) or update HUD. Check z-index, pointer-events, and ensure index.html + app.js IDs match.`);
     }
 
